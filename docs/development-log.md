@@ -680,3 +680,23 @@ updated app, ask about the current song without manual selection, change the son
 and ask again, exercise thinking/cancellation and confirm no writes. The active
 recording services are left untouched; operator must restart the app to load the
 update because PartOf also restarts the microphone backend.
+
+## 32 — Accessible Mod+Alt+Space hold shortcut
+
+RED: added a mocked packaged-binding test that dispatches press/release commands
+through the ordered listener. The focused pytest run failed as expected with
+KeyError for the missing Mod+Mod1+space press binding (1 failed). The initial
+sandbox run could not access the uv cache; the approved rerun reached the test.
+GREEN: all 16 voice-ordering tests passed. Updated packaged bindings, README,
+manual verification and the local ignored todo.md. Existing listener already
+accepts these ordered nop commands; no production Python change needed.
+Regression: `QT_QPA_PLATFORM=offscreen uv run pytest` passed 202 tests;
+`uv run ruff check` and `git diff --check` passed. Tests mock speech; no audio,
+microphone or paid API checks were performed.
+Live Sway config was backed up before each edit. Two validation attempts restored
+the original automatically (missing runtime environment, then desktop seat busy).
+Headless `sway -C` validation passed with the final backup at
+`~/.config/sway/config.bak-studio-buddy-20261114-165503-781745`; Sway IPC reload
+returned success. Only two Buddy bindings added; no service starts or PushTalk/F9
+edits. Physical chord/release and speech remain operator checks, including
+releasing Space before modifiers and releasing modifiers before Space.

@@ -191,7 +191,7 @@ Older configurations with Hume selected open in Text mode with Piper selected.
 Obsolete Hume settings are discarded on the next settings save; other preferences
 are preserved. Choose Piper or ElevenLabs to enable voice replies again.
 
-## Background voice on F10 (recommended)
+## Background voice on Mod+Alt+Space (recommended)
 
 Studio Buddy uses a separate capture backend with the same faster-whisper /
 CTranslate2 / sounddevice stack as [PushTalk](https://github.com/danpicton/pushtalk).
@@ -231,11 +231,12 @@ systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP SWAYSOCK
 systemctl --user start studio-buddy.service studio-buddy-stt.service studio-buddy-voice.service
 ```
 
-Bindings provided for you to merge yourself:
+Bindings provided for you to merge yourself (Mod1 is Alt; Left Alt works with
+the usual layout). Mod+Space, Mod+Shift+Space and PushTalk/F9 remain available:
 
 ```sway
-bindsym --no-repeat F10 nop studio-buddy:start
-bindsym --release F10 nop studio-buddy:stop
+bindsym --no-repeat $mod+Mod1+space nop studio-buddy:start
+bindsym --release $mod+Mod1+space nop studio-buddy:stop
 bindsym $mod+F10 exec studio-buddy-voice show
 bindsym $mod+Shift+F10 nop studio-buddy:cancel
 ```
@@ -249,18 +250,18 @@ unit's untagged PushTalk callbacks are deliberately rejected. Replace old
 cannot reliably preserve the order of a press and release. The persistent listener
 reads Sway's ordered binding events, records each intent before dispatching work,
 and cancels on startup, disconnect and shutdown. After a service restart/reconnect,
-release F10 and press again; a key already held is never inferred as a new press.
+release Mod+Alt+Space and press again; a key already held is never inferred as a new press.
 After updating units, restart them:
 
 ```sh
 systemctl --user restart studio-buddy.service studio-buddy-stt.service studio-buddy-voice.service
 ```
 
-If the listener is unavailable, F10 does nothing. `stop` and `cancel` remain usable
+If the listener is unavailable, Mod+Alt+Space does nothing. `stop` and `cancel` remain usable
 from a terminal for recovery. Only the supplied exact `nop studio-buddy:…` commands
 are recognized; do not add other commands to the same binding.
 
-Hold F10, speak, release: the transcript is submitted automatically to the current
+Hold Mod+Alt+Space, speak, release: the transcript is submitted automatically to the current
 session and the reply is spoken. Starting a recording interrupts Buddy's pending
 reply/playback. A new press supersedes any older recording or transcript. The model
 runs one inference at a time; at most one newer completed recording waits for it.
@@ -304,7 +305,7 @@ systemctl --user stop studio-buddy-voice.service studio-buddy-stt.service studio
 You can still focus the editor and use existing F9 dictation, inspect it and submit
 with Ctrl+Enter. Studio Buddy does not install bindings or start microphone capture
 itself: you explicitly start its separate speech service. The backend keeps its mic
-stream open while the service runs; it retains audio only while F10 recording is
+stream open while the service runs; it retains audio only while shortcut recording is
 active, with no idle pre-roll. Backend logs omit audio and transcript content.
 Check services and errors:
 
@@ -313,7 +314,7 @@ systemctl --user status studio-buddy-stt.service studio-buddy-voice.service
 journalctl --user -u studio-buddy.service -u studio-buddy-stt.service -u studio-buddy-voice.service
 ```
 
-Model loading must finish before F10 can start a capture. On failure, release and
+Model loading must finish before Mod+Alt+Space can start a capture. On failure, release and
 press again once the backend is ready. Backend/listener restart revokes old intent;
 late jobs cannot be relabelled as a new recording. Shutdown closes the mic and
 revokes acceptance; systemd enforces a ten-second stop deadline for native code.
@@ -420,6 +421,6 @@ claimed from mocks, and [API references](docs/integrations.md) for sources.
 - Voice unavailable: check both Studio Buddy services, the selected voice, and
   `XDG_RUNTIME_DIR`. Keep the directory private (0700). Existing F9 needs no changes.
 
-Known limitations: Arch/Sway, microphone capture, actual speech output, paid provider calls, F9/F10
+Known limitations: Arch/Sway, microphone capture, actual speech output, paid provider calls, F9/Mod+Alt+Space
 and the specified Renoise tool remain live smoke tests. No cloud voice catalogue,
 partial-audio playback, automatic summarization or hard currency spending cap.

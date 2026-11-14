@@ -5,7 +5,7 @@ exec systemctl --user start studio-buddy.service studio-buddy-stt.service studio
 
 # The persistent listener consumes these ordered Sway binding events.
 # Do not replace them with independently spawned start/stop CLI processes.
-bindsym --no-repeat F10 nop studio-buddy:start
-bindsym --release F10 nop studio-buddy:stop
+bindsym --no-repeat $mod+Mod1+space nop studio-buddy:start
+bindsym --release $mod+Mod1+space nop studio-buddy:stop
 bindsym $mod+F10 exec studio-buddy-voice show
 bindsym $mod+Shift+F10 nop studio-buddy:cancel

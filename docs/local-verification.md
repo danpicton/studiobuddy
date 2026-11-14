@@ -13,16 +13,16 @@ Use a disposable musical session. No project edits should occur.
    audio only; it must not start microphone capture.
 2. Existing PushTalk: focus input, hold/release existing F9, verify dictation and edit
    before sending. Verify its services/config/bindings are unchanged.
-   Start the separate studio-buddy services and verify F10 while Renoise has focus:
+   Start the separate studio-buddy services and verify Mod+Alt+Space while Renoise has focus:
    automatic submit, spoken answer, notifications, show/hide, close-to-background,
    unchanged editor draft. Check simultaneous mic access and resource usage. Rapid
-   repeat F10 while transcribing must discard superseded transcripts; switch sessions during capture
-   and confirm stale transcript is rejected. Migrate the F10 bindings to `nop`
+   repeat Mod+Alt+Space while transcribing must discard superseded transcripts; switch sessions during capture
+   and confirm stale transcript is rejected. Migrate the Mod+Alt+Space bindings to `nop`
    and install the voice listener unit.
    Delay a start worker, release immediately and confirm capture stays off.
    Cancel during transcription and while the GUI is hung/unavailable; no old text
    may submit or launch AI. Restart/kill the listener, disconnect Sway IPC and reload
-   Sway while holding F10; capture must cancel, and only a fresh press may re-arm.
+   Sway while holding Mod+Alt+Space; capture must cancel, and only a fresh press may re-arm.
    Test cancel, lost-release watchdog, no
    speech, service restart and unavailable STT. Verify the chosen PipeWire mic.
    No microphone capture was run during development.

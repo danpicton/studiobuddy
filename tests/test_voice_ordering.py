@@ -9,6 +9,22 @@ import pytest
 from studiobuddy import voice_input
 
 
+def test_packaged_hold_shortcut_dispatches_ordered_start_and_stop(monkeypatch):
+    config = (Path(__file__).parents[1] / "packaging/studio-buddy.sway").read_text()
+    bindings = {}
+    for line in config.splitlines():
+        if line.startswith("bindsym "):
+            _, option, shortcut, command = line.split(maxsplit=3)
+            if shortcut == "$mod+Mod1+space":
+                bindings[option] = command
+    actions = []
+    monkeypatch.setattr(voice_input, "register_action", lambda action: action)
+    executor = SimpleNamespace(submit=lambda fn, action, token: actions.append(action))
+    for option in ("--no-repeat", "--release"):
+        voice_input.handle_binding({"binding": {"command": bindings[option]}}, executor)
+    assert actions == ["start", "stop"]
+
+
 def delayed_start(directory, token, release, recording):
     voice_input.runtime_path = lambda: Path(directory)
     voice_input.request = lambda *args, **kwargs: None
