@@ -346,12 +346,30 @@ answer, in both API and ChatGPT modes. The plug icon is an optional connection
 check; using it is not required before a message. The thinking model can read too
 and inherits observations already gathered by the fast model during that turn.
 
-Only two app-owned functions are exposed to the model: list read-only observations
-and read a validated observation. Server-defined write tools, arbitrary tool
-dispatch and Lua never reach the model. Existing MCP resource servers remain
-supported; resource identifiers must be discovered before they can be read, and
-every read is revalidated against the server's current catalogue. Tools and their
-internal results are not spoken or added to saved conversation history.
+Buddy supports all 18 read tools in the installed ReMCP, with app-owned schemas:
+
+| Area | Available reads |
+| --- | --- |
+| Song and arrangement | Song information, track/pattern/instrument lists, sequence |
+| Detail and notes | Track details, instrument details, pattern details, pattern notes/effects |
+| Samples | Sample names, volume, panning and frame counts; no audio |
+| Effects and plugins | Track devices, device parameter values/ranges, available FX, plugin search |
+| Transport state | BPM, lines per beat, ticks per line, playback position/state |
+
+For example: "What notes does the bass play in the first pattern, and what are
+its filter settings?" or "Which reverb plugins do I have?" Buddy can discover
+indices and make the relevant reads automatically. Track/device indices are
+1-based; pattern/instrument indices are 0-based. Optional search fields use the
+server defaults when omitted or null.
+
+The model receives 18 typed read functions plus the two existing observation
+list/read helpers. The latter read helper handles argument-free observations and
+resources. Server-defined schemas, write tools, arbitrary tool dispatch and Lua
+never reach the model. Existing MCP resource servers remain supported alongside
+tools, including paginated tool catalogues. Resource identifiers must be discovered
+before reading, and every tool call is validated against app-owned argument
+contracts and the server's current advertised catalogue. Tools and their internal
+results are not spoken or added to saved conversation history.
 
 Reads are fresh per conversation turn, with no background polling. Each turn is
 limited to six list/read calls and eight model steps across both models. Every
@@ -367,10 +385,11 @@ Only literal loopback/localhost HTTP endpoints are accepted,
 without credentials, queries or redirects. SSE and stdio are unsupported.
 Disconnected MCP leaves chat usable.
 
-Mocked tests exercise the actual provider SDK/function-call protocol, automatic
-reads, handoff, limits and cancellation. A live local check on 2026-11-14 found
-five approved observations and successfully read song information without a model
-call. Live model tool selection and the final reply still need a manual check
+Mocked tests exercise the actual provider SDK/function-call protocol, indexed
+reads, handoff, limits, pagination and cancellation. The earlier live local check
+on 2026-11-14 found five observations with the former allowlist and read song
+information. The expanded contracts were reviewed against the installed ReMCP
+handlers. Live model tool selection and the final reply still need a manual check
 with Renoise open; this uses ChatGPT plan usage or separately billed API requests.
 
 ## Local files, privacy and backup

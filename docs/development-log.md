@@ -700,3 +700,35 @@ Headless `sway -C` validation passed with the final backup at
 returned success. Only two Buddy bindings added; no service starts or PushTalk/F9
 edits. Physical chord/release and speech remain operator checks, including
 releasing Space before modifiers and releasing modifiers before Space.
+
+## 33 — Complete reviewed ReMCP reads
+
+RED: `QT_QPA_PLATFORM=offscreen uv run pytest tests/test_renoise.py
+ tests/test_agent_renoise.py -q` produced 32 expected failures and 26 passes.
+Adapter tests require all 18 read tools with typed arguments, mixed index bases,
+and rejection of writes/invalid values before MCP access. API and ChatGPT mocked
+provider tests require note/device-parameter calls through the full Qt/tool loop.
+Current adapter rejects arguments and orchestration rejects the new functions.
+Inspected installed ReMCP Lua read handlers and connected tool signatures; no
+project edits, audio access, microphone or model inference performed.
+Additional RED: the combined resource/paginated-tool discovery test failed because
+resource support hid every ReMCP read. Implement bounded tool pagination and merge
+resources with reviewed tool observations. First implementation passed 55 tests;
+three older assertions still expected exactly two model functions and were updated
+to account for the 18 typed read functions alongside the two compatibility helpers.
+GREEN: 60 focused adapter/provider tests passed before adding more adversarial,
+indexed-handoff and indexed-cancellation coverage. Refactor: reviewed read contracts
+live in renoise_catalogue.py and drive both strict provider schemas and local
+argument validation. Compatibility observation helpers remain available.
+Regression: `QT_QPA_PLATFORM=offscreen uv run pytest` passed all 244 tests;
+`uv run ruff check` and `git diff --check` passed. Both provider protocols are
+mocked; no live inference, paid API use, audio or microphone capture was performed.
+Live read-only validation against localhost:19714 discovered all 18/18 approved
+reads. Indexed pattern_get_info, track_get_info and nullable-default plugins_search
+succeeded; only result lengths were printed, never project/plugin contents.
+Reinstalled the existing tool with `uv tool install --reinstall ".[speech,renoise]"`;
+an import-only check in its installed Python confirmed 20 model functions. No
+services or running app were restarted. The operator must restart the app to load
+the change; live model selection, large-song reads and desktop handoff/cancellation
+remain manual checks. Editing and playback-control tools remain excluded under
+the current AGENTS.md rule.

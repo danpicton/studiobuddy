@@ -1,4 +1,4 @@
-"""Bounded orchestration of two fixed, read-only Renoise functions."""
+"""Bounded orchestration of reviewed read-only Renoise functions."""
 
 import asyncio
 import json
@@ -43,6 +43,7 @@ class RenoiseReads:
                 if identifier in self.call_ids or identifier in new_ids:
                     raise ValueError
                 arguments = json.loads(raw)
+                read_arguments = None
                 if name == "renoise_list_observations" and arguments == {}:
                     observation = None
                 elif (
@@ -54,6 +55,9 @@ class RenoiseReads:
                     Renoise.validate_observation(observation)
                     if not observation.startswith("remcp:") and observation not in self.catalogue:
                         raise ValueError
+                elif isinstance(name, str) and name.startswith("renoise_"):
+                    observation = "remcp:" + name.removeprefix("renoise_")
+                    read_arguments = Renoise.validate_read(observation, arguments)
                 else:
                     raise ValueError
             except (KeyError, TypeError, ValueError, ContextError):
@@ -61,7 +65,7 @@ class RenoiseReads:
                     "Only approved read-only Renoise observations with valid arguments are available."
                 ) from None
             new_ids.add(identifier)
-            planned.append((identifier, observation))
+            planned.append((identifier, observation, read_arguments))
         self.used += len(planned)
         self.call_ids.update(new_ids)
         return planned
@@ -70,18 +74,21 @@ class RenoiseReads:
         remaining = MAX_OBSERVATION_CHARS - self.characters
         results = []
         failed = False
-        for identifier, observation in planned:
+        for identifier, observation, arguments in planned:
             _cancelled()
             if remaining < 256:
                 raise AIError("Renoise context limit reached. Ask a narrower question.")
             try:
                 if failed:
                     raise ContextError("Renoise is unavailable for this turn.")
-                data = (
-                    await self.adapter.fetch(observation)
-                    if observation
-                    else await self.adapter.fetch()
-                )
+                if arguments is not None:
+                    data = await self.adapter.fetch(observation, arguments)
+                else:
+                    data = (
+                        await self.adapter.fetch(observation)
+                        if observation
+                        else await self.adapter.fetch()
+                    )
             except ContextError:
                 failed = True
                 value = {
@@ -94,6 +101,8 @@ class RenoiseReads:
                     if not isinstance(data, str):
                         raise AIError("Renoise returned an unsupported observation.")
                     value = {"untrusted": True, "observation": observation, "text": data[:8000]}
+                    if arguments is not None:
+                        value["arguments"] = arguments
                     limit = min(8000, remaining)
                     while len(_encode(value)) > limit:
                         if not value["text"]:

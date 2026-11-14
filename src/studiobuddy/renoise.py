@@ -1,4 +1,4 @@
-"""MCP resources and a fixed set of read-only ReMCP observations."""
+"""MCP resources and reviewed, argument-validated read-only ReMCP tools."""
 
 import asyncio
 from datetime import timedelta
@@ -7,6 +7,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from .renoise_catalogue import READ_CONTRACTS, validate_read
+
 
 class ContextError(Exception):
     pass
@@ -14,11 +16,7 @@ class ContextError(Exception):
 
 class Renoise:
     READS: ClassVar[dict[str, str]] = {
-        "song_get_info": "Song information",
-        "tracks_list": "Tracks",
-        "patterns_list": "Patterns",
-        "instruments_list": "Instruments",
-        "sequencer_list": "Arrangement",
+        name: contract[0] for name, contract in READ_CONTRACTS.items()
     }
 
     def __init__(self, url="http://127.0.0.1:8000/mcp"):
@@ -48,31 +46,62 @@ class Renoise:
         return [(str(r.uri), r.name) for r in result.resources[:100]]
 
     async def tool_resources(self, session):
-        result = await session.list_tools()
-        advertised = {tool.name for tool in result.tools}
+        advertised = set()
+        cursor = None
+        cursors = set()
+        for _ in range(8):
+            result = (
+                await session.list_tools(cursor=cursor) if cursor else await session.list_tools()
+            )
+            advertised.update(tool.name for tool in result.tools)
+            cursor = getattr(result, "nextCursor", None)
+            if cursor is None:
+                break
+            if not isinstance(cursor, str) or not cursor or cursor in cursors or len(cursor) > 2048:
+                raise ContextError("Renoise tool catalogue pagination is invalid.")
+            cursors.add(cursor)
+        else:
+            raise ContextError("Renoise tool catalogue pagination limit reached.")
         return [
             (f"remcp:{name}", label) for name, label in self.READS.items() if name in advertised
         ]
 
-    async def read_tool(self, session, uri):
+    @classmethod
+    def validate_read(cls, uri, arguments):
+        cls.validate_observation(uri)
+        try:
+            return validate_read(uri.removeprefix("remcp:"), arguments)
+        except ValueError:
+            raise ContextError(
+                "Only approved read-only tools with valid arguments may be read."
+            ) from None
+
+    async def read_tool(self, session, uri, arguments=None):
+        arguments = self.validate_read(uri, {} if arguments is None else arguments)
         if uri not in {u for u, _ in await self.tool_resources(session)}:
             raise ContextError("Only approved read-only observations may be read.")
-        result = await session.call_tool(uri.removeprefix("remcp:"), arguments={})
+        result = await session.call_tool(uri.removeprefix("remcp:"), arguments=arguments)
         if result.isError:
             raise ContextError("Renoise could not read this observation.")
         return "\n".join(c.text for c in result.content if c.type == "text")[:8000]
 
-    async def observe(self, session, capabilities, uri=None):
+    async def observe(self, session, capabilities, uri=None, arguments=None):
         if uri:
             self.validate_observation(uri)
             if uri.startswith("remcp:"):
                 if capabilities.tools is None:
                     raise ContextError("Renoise does not advertise read-only tools.")
-                return await self.read_tool(session, uri)
-        if capabilities.resources is not None:
-            return await self.read(session, uri) if uri else await self.resources(session)
-        if capabilities.tools is not None:
-            return await self.read_tool(session, uri) if uri else await self.tool_resources(session)
+                return await self.read_tool(session, uri, arguments)
+        if uri and capabilities.resources is not None:
+            return await self.read(session, uri)
+        if not uri:
+            entries = []
+            if capabilities.tools is not None:
+                entries.extend(await self.tool_resources(session))
+            if capabilities.resources is not None:
+                entries.extend(await self.resources(session))
+            if capabilities.resources is not None or capabilities.tools is not None:
+                return entries
         raise ContextError("Renoise advertises no supported read-only context interface.")
 
     async def read(self, session, uri):
@@ -81,9 +110,13 @@ class Renoise:
         result = await session.read_resource(uri)
         return "\n".join(c.text for c in result.contents if hasattr(c, "text"))[:8000]
 
-    async def fetch(self, uri=None):
+    async def fetch(self, uri=None, arguments=None):
         if uri is not None:
             self.validate_observation(uri)
+        if uri and uri.startswith("remcp:"):
+            self.validate_read(uri, {} if arguments is None else arguments)
+        elif arguments is not None:
+            raise ContextError("Arguments are only supported for approved ReMCP reads.")
         try:
             from mcp import ClientSession
             from mcp.client.streamable_http import streamable_http_client
@@ -106,7 +139,7 @@ class Renoise:
                     ) as session,
                 ):
                     initialized = await session.initialize()
-                    return await self.observe(session, initialized.capabilities, uri)
+                    return await self.observe(session, initialized.capabilities, uri, arguments)
         except ContextError:
             raise
         except Exception:  # noqa: BLE001 - sanitize errors at external service boundary

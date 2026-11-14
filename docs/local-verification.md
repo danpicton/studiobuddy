@@ -2,6 +2,16 @@
 
 Use a disposable musical session. No project edits should occur.
 
+Expanded ReMCP reads: with the updated app and MCP enabled, connect and confirm
+the installed server's 18 approved read tools appear. Ask for notes/effects in a
+specific pattern track, instrument/sample metadata, a DSP device's parameters and
+available reverb plugins. Verify 0-based pattern/instrument and 1-based track/device
+indices refer to the intended items. Confirm automatic discovery works without
+clicking the connection icon, and that disabled/unavailable MCP leaves chat usable.
+Exercise thinking handoff and cancellation/session changes during an indexed read.
+These checks use live Renoise and model requests (plan usage or paid API); mocks
+do not establish live compatibility. No write or playback-control tools are exposed.
+
 1. Arch/Sway: install, launch, type, paste, Ctrl+Enter; confirm readable UI at your
    scale, app_id with `swaymsg -t get_tree`, focus/scratchpad bindings and no always-on-top.
    Confirm the chat-first layout at your scale: heading, history, input, icon

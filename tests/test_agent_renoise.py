@@ -133,10 +133,11 @@ def test_agent_discovers_reads_and_answers_without_manual_ui(qtbot, model_window
     qtbot.waitUntil(lambda: len(window.messages) == 2)
     assert "Kick, Bass and Pads" in window.messages[-1]["content"]
     assert [c.args for c in window.renoise.fetch.call_args_list] == [(), ("remcp:tracks_list",)]
-    assert [t["name"] for t in payloads[0]["tools"]] == [
+    assert [t["name"] for t in payloads[0]["tools"]][:2] == [
         "renoise_list_observations",
         "renoise_read_observation",
     ]
+    assert len(payloads[0]["tools"]) == 20
     outputs = [i for i in payloads[2]["input"] if i.get("type") == "function_call_output"]
     assert [o["call_id"] for o in outputs] == ["call-1", "call-2"]
     assert "Kick, Bass, Pads" in outputs[-1]["output"]
@@ -154,6 +155,35 @@ def test_unrelated_chat_does_not_read_renoise(qtbot, model_window):
     assert len(payloads) == 1
 
 
+@pytest.mark.parametrize("mode", ["api", "chatgpt"])
+def test_agent_reads_notes_and_device_parameters_with_indices(qtbot, model_window, mode):
+    window, payloads = model_window(
+        [
+            [tool_call("renoise_pattern_get_notes", {"pattern": 0, "track": 1})],
+            [
+                tool_call(
+                    "renoise_track_device_get_params", {"index": 1, "device_index": 2}, "call-2"
+                )
+            ],
+            "The bass plays C-3; its filter cutoff is 400 Hz.",
+        ],
+        mode=mode,
+    )
+    window.renoise.fetch = AsyncMock(side_effect=["C-3", "Cutoff: 400 Hz"])
+    window.send_message(text="Read the bass notes and its filter settings")
+    qtbot.waitUntil(lambda: len(window.messages) == 2)
+    assert "400 Hz" in window.messages[-1]["content"]
+    assert [c.args for c in window.renoise.fetch.call_args_list] == [
+        ("remcp:pattern_get_notes", {"pattern": 0, "track": 1}),
+        ("remcp:track_device_get_params", {"index": 1, "device_index": 2}),
+    ]
+    functions = {t["name"]: t for t in payloads[0]["tools"]}
+    assert (
+        functions["renoise_pattern_get_notes"]["parameters"]["properties"]["track"]["minimum"] == 1
+    )
+    assert len(window.store.messages(window.session_id)) == 2
+
+
 def test_disabled_mcp_never_exposes_or_executes_tools(qtbot, model_window):
     window, payloads = model_window(["Hello!"], enabled=False)
     window.send_message(text="Hello")
@@ -165,6 +195,11 @@ def test_disabled_mcp_never_exposes_or_executes_tools(qtbot, model_window):
     "call",
     [
         tool_call("evaluate_lua", {"code": "delete_song()"}),
+        tool_call("renoise_song_set_name", {"name": "Changed"}),
+        tool_call("renoise_transport_play", {}),
+        tool_call("renoise_track_get_info", {"index": 0}),
+        tool_call("renoise_track_get_info", {"index": True}),
+        tool_call("renoise_pattern_get_notes", {"pattern": 0, "track": 1, "code": "x"}),
         tool_call("renoise_read_observation", {"observation": "remcp:song_set_name"}),
         tool_call("renoise_list_observations", {"extra": "not allowed"}),
         tool_call("renoise_read_observation", {"observation": "http://untrusted.example/secret"}),
@@ -188,12 +223,19 @@ def test_tool_continuation_respects_shared_request_budget(qtbot, model_window):
     assert len(payloads) == 1
 
 
+@pytest.mark.parametrize(
+    "call",
+    [
+        tool_call("renoise_read_observation", {"observation": "remcp:tracks_list"}),
+        tool_call("renoise_track_device_get_params", {"index": 1, "device_index": 2}),
+    ],
+)
 def test_read_results_follow_thinking_handoff_without_replaying_private_reasoning(
-    qtbot, model_window
+    qtbot, model_window, call
 ):
     window, payloads = model_window(
         [
-            [tool_call("renoise_read_observation", {"observation": "remcp:tracks_list"})],
+            [call],
             "[[STUDIO_BUDDY_HANDOFF]]",
             "Try bringing the pads in after the bass.",
         ],
@@ -206,19 +248,28 @@ def test_read_results_follow_thinking_handoff_without_replaying_private_reasonin
     assert [p["model"] for p in payloads] == ["fast", "fast", "strong"]
     assert "Kick, Bass, Pads" in json.dumps(payloads[2]["input"])
     assert not any(i.get("type") == "function_call" for i in payloads[2]["input"])
-    assert len(payloads[2]["tools"]) == 2
+    assert len(payloads[2]["tools"]) == 20
+    if call["name"] == "renoise_track_device_get_params":
+        assert '"device_index": 2' in json.dumps(payloads[2]["input"]).replace('\\"', '"')
 
 
-def test_cancellation_during_read_never_starts_another_model_call(qtbot, model_window):
+@pytest.mark.parametrize(
+    "call",
+    [
+        tool_call("renoise_read_observation", {"observation": "remcp:tracks_list"}),
+        tool_call("renoise_pattern_get_notes", {"pattern": 0, "track": 1}),
+    ],
+)
+def test_cancellation_during_read_never_starts_another_model_call(qtbot, model_window, call):
     started, release, finished = threading.Event(), threading.Event(), threading.Event()
     window, payloads = model_window(
         [
-            [tool_call("renoise_read_observation", {"observation": "remcp:tracks_list"})],
+            [call],
             "Late reply",
         ]
     )
 
-    async def slow_read(uri):
+    async def slow_read(uri, arguments=None):
         started.set()
         try:
             await asyncio.sleep(60)

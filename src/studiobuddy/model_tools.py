@@ -2,6 +2,8 @@
 
 import json
 
+from .renoise_catalogue import read_functions
+
 RENOISE_TOOLS = (
     {
         "type": "function",
@@ -18,7 +20,7 @@ RENOISE_TOOLS = (
     {
         "type": "function",
         "name": "renoise_read_observation",
-        "description": "Read current Renoise metadata using an observation identifier from the read-only catalogue. Never edits the song or executes code.",
+        "description": "Read an argument-free Renoise observation/resource from the catalogue. For indexed details use the typed renoise_* functions instead. Never edits the song or executes code.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -32,7 +34,7 @@ RENOISE_TOOLS = (
         },
         "strict": True,
     },
-)
+) + read_functions()
 
 
 def tool_options(tools):

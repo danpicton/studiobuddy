@@ -20,8 +20,8 @@ Consulted during implementation (2026-11-07):
 Cloud speech uses direct documented HTTP APIs through httpx rather than extra SDKs.
 Cancellation closes the HTTP stream; file playback is a cancellable ffplay child.
 All network workers run outside Qt's UI thread. When Renoise is enabled, OpenAI
-receives only two app-owned read-only function schemas, never arbitrary server
-tools. No key values are written in errors, config or logs. MCP results are marked
+receives app-owned read-only function schemas, never arbitrary server tools.
+No key values are written in errors, config or logs. MCP results are marked
 untrusted, bounded and scoped to a single user turn, including a thinking handoff.
 
 ## Dedicated speech integration
@@ -73,7 +73,8 @@ The previously blocked official page is now accessible:
 https://www.renoise.com/tools/renoise-mcp identifies kunitoki's ReMCP, default
 Streamable HTTP endpoint http://localhost:19714/mcp, and read-only tool names.
 Studio Buddy selects resources when advertised, otherwise offers a fixed allowlist
-of five argument-free song/list reads from the advertised tool catalogue. Tool
+of five argument-free song/list reads from the advertised tool catalogue (expanded
+below on 2026-11-14). Tool
 descriptions/schemas are never exposed as model tools. No write or Lua tool calls.
 This supersedes the earlier resource-only compatibility limitation.
 
@@ -96,3 +97,29 @@ continuation items. No raw tool conversations are persisted or spoken.
 Live read-only discovery on the configured local server advertised five supported
 observations and song_get_info returned 154 characters. No model inference or audio
 was used for this check. End-to-end live provider tool use remains a manual check.
+
+## Complete reviewed ReMCP reads (2026-11-14)
+
+The adapter now covers all 18 read handlers in the installed ReMCP Lua source:
+song/tracks/patterns/instruments/sequence, indexed track/instrument/pattern details,
+pattern notes/effects, sample metadata, DSP chains and parameter values, available
+devices, plugin searches, and four transport-state getters. The source reviewed is
+`~/.renoise/V3.5.4/Scripts/Tools/com.renoise.ReMCP.xrnx/tools/*.lua`.
+No mutation handlers or arbitrary-code tools are enabled. Sample reads return
+metadata only. Transport reads never start or stop playback.
+
+`renoise_catalogue.py` owns the reviewed contracts. Each has a typed Responses
+function, including nullable optional fields for strict provider schemas. Local
+validation rejects extra keys, boolean/fractional/negative indices, unsupported
+enums and oversized filters before any MCP request. Track/device indices are
+1-based; patterns/instruments are 0-based. Optional nulls are omitted before MCP.
+All 18 functions use the same orchestration/cancellation/context/request budgets
+as the two compatibility observation functions, on both API and ChatGPT paths.
+Tool results include validated arguments so thinking handoff retains which track,
+pattern and device were inspected, without replaying private model reasoning.
+
+Discovery merges resources with reviewed tool observations instead of hiding tools
+when resources exist. Tool pagination is bounded to eight pages with repeated
+cursor rejection; calls still require current advertisement. Server schemas and
+descriptions never become model schemas. Live expanded tool reads and paid model
+selection remain operator checks; automated tests use mocked services.
