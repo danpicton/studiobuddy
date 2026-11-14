@@ -642,3 +642,41 @@ Manual Arch/Sway checks remain for real scaling, focus, icon contrast in system
 theme, keyboard navigation, sign-in/browser/usage links, live Renoise reads and
 voice output. Service check before install: app active with zero restarts, STT
 inactive. Install/reopen only the app; microphone capture remains stopped.
+
+## Model-directed read-only Renoise access
+RED (2026-11-14): `QT_QPA_PLATFORM=offscreen uv run pytest
+ tests/test_agent_renoise.py -q` produced 8 expected failures and 2 passes.
+Adapters reject function-call-only responses and cannot resume after local reads.
+Tests specify real SDK/API and subscription SSE flows over mocked HTTP, automatic
+MCP discovery/read without manual controls, optional access, no reads for general
+chat, rejecting write/arbitrary calls and invalid arguments, persisted request
+budgets, context transfer to thinking and cancellation during a stale MCP read.
+No live inference, microphone, audio or Renoise data access performed.
+Additional RED: the focused main-window test failed because manual Read once and
+observation-selection controls are still present. Remove these now that reads
+are model-directed; keep only an optional connection check and status.
+GREEN: 34 initial provider/tool-loop/handoff tests passed, then 36 adapter/UI/tool
+regressions passed. Expanded coverage to 19 model-directed MCP tests: encrypted
+reasoning stays within one model; observations survive handoff and further reads;
+new turns fetch fresh data; context, step and read limits hold; unknown resource
+identifiers, write/Lua calls and malformed arguments are rejected before MCP.
+Refactor: model_tools.py owns trusted provider schemas/parsing; renoise_tools.py
+owns bounded local read orchestration; existing adapter retains advertised-read
+validation. Qt reserves durable request counts and schedules network work on the
+worker. Hidden tool transcripts stay ephemeral and are never spoken or saved.
+Removed main-window manual observation/read controls; optional plug connection
+check remains. Settings preserves the existing opt-in and endpoint.
+A test-only client cleanup change initially hit 17 teardown errors because
+pytest-qt had already closed worker loops. Closing MockTransport clients on a
+separate cleanup loop fixed the fixture; 19 focused tests then passed.
+Regression: `QT_QPA_PLATFORM=offscreen uv run pytest` passed 201 tests;
+`uv run ruff check` and `git diff --check` passed. Initial Ruff findings (import
+order and an unused test variable) were corrected. Full model/audio calls are
+mocked. A live read-only check against the configured local MCP server found
+five approved observations and successfully read song_get_info (154 characters);
+no project contents were logged. No live model inference, microphone or audio
+checks were performed. Manual Arch/Sway/live provider check remains: restart the
+updated app, ask about the current song without manual selection, change the song
+and ask again, exercise thinking/cancellation and confirm no writes. The active
+recording services are left untouched; operator must restart the app to load the
+update because PartOf also restarts the microphone backend.

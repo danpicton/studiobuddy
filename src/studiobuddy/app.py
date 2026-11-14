@@ -161,20 +161,10 @@ class Window(QMainWindow):
         self.context_status.setWordWrap(True)
         self.context_status.setMinimumWidth(90)
         self.context_status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.resources = QComboBox()
-        self.resources.setFixedHeight(36)
-        self.resources.setAccessibleName("Renoise observation")
-        self.resources.setToolTip("Choose a read-only Renoise observation")
-        self.resources.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
-        )
-        self.resources.setMinimumContentsLength(8)
         context_row.addWidget(self.context_status, 1)
-        context_row.addWidget(self.resources, 1)
-        self.connect_button = IconButton("plug", "Connect to Renoise", self.connect_renoise)
-        self.read_button = IconButton("download", "Read Renoise once", self.read_context)
+        self.connect_button = IconButton("plug", "Check Renoise connection", self.connect_renoise)
         self.settings_button = IconButton("gear", "Settings", self.open_settings)
-        for button in (self.connect_button, self.read_button, self.settings_button):
+        for button in (self.connect_button, self.settings_button):
             context_row.addWidget(button)
         self.layout.addLayout(context_row)
         self.refresh_selectors()
@@ -249,7 +239,6 @@ class Window(QMainWindow):
         self.cancel(update_status=save)
         self.context_token += 1
         self.renoise_context = ""
-        self.resources.clear()
         self.settings = settings
         if self.managed_backend:
             self.ai = (
@@ -264,7 +253,7 @@ class Window(QMainWindow):
             self.ai.max_output_tokens = settings.max_output_tokens
         self.renoise = Renoise(settings.mcp_url) if settings.mcp_enabled else None
         self.context_status.setText(
-            "Renoise · disconnected" if self.renoise else "Renoise · disabled"
+            "Renoise · automatic read-only access" if self.renoise else "Renoise · disabled"
         )
         self.voice.blockSignals(True)
         self.voice.setChecked(settings.voice_mode)
@@ -324,12 +313,6 @@ class Window(QMainWindow):
         self.context_status.setText("Renoise · connecting…")
         self.context_runner.submit(self.context_token, self.renoise.fetch())
 
-    def read_context(self):
-        uri = self.resources.currentData()
-        if self.renoise and uri:
-            self.context_token += 1
-            self.context_runner.submit(self.context_token, self.renoise.fetch(uri))
-
     def context_received(self, token, result, error):
         if self.closed or token != self.context_token:
             return
@@ -339,11 +322,10 @@ class Window(QMainWindow):
                 str(error) if isinstance(error, ContextError) else "Renoise · unavailable"
             )
         elif isinstance(result, list):
-            self.resources.clear()
-            for uri, name in result:
-                self.resources.addItem(name, uri)
             self.context_status.setText(
-                "Renoise · connected" if result else "Renoise · no readable resources"
+                f"Renoise · {len(result)} read-only observations available"
+                if result
+                else "Renoise · no readable observations"
             )
         else:
             self.renoise_context = (
@@ -439,6 +421,7 @@ class Window(QMainWindow):
             compose_context(
                 self.store.context(self.project_id, self.session_id), self.renoise_context
             ),
+            renoise=self.renoise,
         )
         if not self.submit_reply(self.reply_turn.fast):
             return
@@ -447,25 +430,37 @@ class Window(QMainWindow):
             self.context_status.setText("Renoise · snapshot used; read again to refresh")
 
     def submit_reply(self, backend):
+        if not self.reply_budget_available():
+            return False
         if isinstance(backend, OpenAIBackend):
             used = int(self.store.state(f"requests:{self.session_id}") or 0)
             self.ai.requests = used
             backend.requests = used
+            self.store.state(f"requests:{self.session_id}", used + 1)
+        self.reply_turn.model_calls += 1
+        self.status.setText("Thinking more deeply…" if self.reply_turn.delegated else "Thinking…")
+        self.pending = self.runner.submit(
+            self.token,
+            backend.reply(
+                self.reply_turn.messages,
+                self.reply_turn.reply_context(),
+            ),
+        )
+        return True
+
+    def reply_budget_available(self):
+        if self.reply_turn.model_calls >= 8:
+            self.reply_turn = None
+            self.status.setText("Reply step limit reached. Ask a narrower question.")
+            return False
+        if isinstance(self.ai, OpenAIBackend):
+            used = int(self.store.state(f"requests:{self.session_id}") or 0)
             if used >= self.settings.request_limit:
                 self.reply_turn = None
                 self.status.setText(
                     "Session request limit reached. Adjust Settings or start a new session."
                 )
                 return False
-            self.store.state(f"requests:{self.session_id}", used + 1)
-        self.status.setText("Thinking more deeply…" if self.reply_turn.delegated else "Thinking…")
-        self.pending = self.runner.submit(
-            self.token,
-            backend.reply(
-                self.reply_turn.messages,
-                self.reply_turn.context,
-            ),
-        )
         return True
 
     def cancel(self, *, update_status=True):
@@ -492,6 +487,22 @@ class Window(QMainWindow):
             return
         if self.reply_turn:
             try:
+                if "renoise_results" in result:
+                    self.reply_turn.finish_reads(result)
+                    self.context_status.setText(
+                        "Renoise · unavailable"
+                        if result["renoise_error"]
+                        else "Renoise · read-only context used"
+                    )
+                    self.submit_reply(self.reply_turn.backend)
+                    return
+                if result.get("tool_calls"):
+                    if not self.reply_budget_available():
+                        return
+                    coroutine = self.reply_turn.begin_reads(result)
+                    self.status.setText("Reading Renoise…")
+                    self.pending = self.runner.submit(self.token, coroutine)
+                    return
                 handoff = self.reply_turn.accept(result)
             except AIError as routing_error:
                 self.reply_turn = None

@@ -94,7 +94,7 @@ class SettingsDialog(QDialog):
             "provider": "Speech provider",
             "fallback": "Speech fallback",
             "piper_model": "Installed voice model",
-            "mcp_enabled": "Enable read-only context",
+            "mcp_enabled": "Allow Buddy to read Renoise",
             "mcp_url": "MCP server URL",
         }
         self.fields = {}

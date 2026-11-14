@@ -48,11 +48,16 @@ Use a disposable musical session. No project edits should occur.
    the creative goal in Settings, switch sessions and restart; verify isolated
    histories and restored goals. Existing stored notes/summaries remain available
    as model context; their former main-window action buttons have been removed.
-7. Renoise: first verify the exact tool's documentation and protocol. This build only
-   supports MCP Streamable HTTP resources. Connect a compatible local read-only server,
-   discover resources, select/read a bounded resource, send one chat message. Disconnect
-   and verify chat works. Unsupported tool-only servers must not trigger calls or writes.
-   Specific ReMCP compatibility remains unresolved; do not treat a fake server as proof.
+7. Renoise: start ReMCP, enable read access in Settings and ask about the current
+   song without connecting/selecting/reading manually. Verify Buddy chooses suitable
+   read-only observations and answers from them. Change the song and ask again;
+   it must read fresh data. Try a complex question requiring thinking handoff and
+   verify observations transfer. Cancel or change sessions during a read and ensure
+   no late answer appears. General chat should not request song data. Disconnect
+   MCP and verify a useful availability message and ordinary chat still work.
+   Confirm no write or arbitrary Lua tool is offered or called. Adapter-only live
+   discovery/song information succeeded on 2026-11-14; provider inference and native
+   desktop behaviour remain manual checks. Only Streamable HTTP is supported.
 8. Shut down during API request/generation/playback; ensure no orphan audio processes.
    Back up the closed data directory and verify recovery on a copy.
 

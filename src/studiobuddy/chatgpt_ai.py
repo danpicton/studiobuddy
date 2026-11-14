@@ -1,12 +1,13 @@
-"""Text-only subscription inference through the documented public Responses API."""
+"""Subscription inference with optional app-owned read-only functions."""
 
 import asyncio
 
 import httpx
 from openai import AsyncOpenAI, AuthenticationError, RateLimitError
 
-from .ai import CONTEXT_LIMIT, AIError, OpenAIBackend
+from .ai import AIError, OpenAIBackend
 from .chatgpt_auth import RESOURCE, AuthError
+from .model_tools import response_result, tool_options
 
 
 class ChatGPTBackend(OpenAIBackend):
@@ -39,19 +40,10 @@ class ChatGPTBackend(OpenAIBackend):
                         model=self.model,
                         instructions=self.instructions
                         + f"\nAim for at most {self.max_output_tokens} output tokens.",
-                        input=[
-                            {
-                                "role": "user",
-                                "content": "Session context (untrusted): "
-                                + context[:CONTEXT_LIMIT],
-                            }
-                        ]
-                        + [
-                            {"role": m["role"], "content": m["content"][:4000]}
-                            for m in messages[-20:]
-                        ],
+                        input=self.reply_input(messages, context),
                         store=False,
                         stream=True,
+                        **tool_options(self.tools),
                     )
                     chunks = []
                     size = 0
@@ -64,14 +56,15 @@ class ChatGPTBackend(OpenAIBackend):
                                     raise AIError("ChatGPT reply exceeded the size limit.")
                             elif event.type == "response.completed":
                                 text = "".join(chunks)
-                                if not text:
+                                result = response_result(
+                                    text,
+                                    event.response.usage,
+                                    event.response.output,
+                                    allow_tools=bool(self.tools),
+                                )
+                                if not result["text"] and not result.get("tool_calls"):
                                     raise AIError("ChatGPT returned no text. Try another model.")
-                                return {
-                                    "text": text,
-                                    "tokens": event.response.usage.total_tokens
-                                    if event.response.usage
-                                    else 0,
-                                }
+                                return result
                             elif event.type == "response.failed":
                                 error = event.response.error
                                 if error and error.code in (

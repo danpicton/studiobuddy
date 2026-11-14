@@ -1,5 +1,7 @@
 import asyncio
+import json
 
+from .model_tools import response_result, tool_options
 from .personality import SYSTEM_PROMPT
 
 CONTEXT_LIMIT = 12000
@@ -29,6 +31,17 @@ class AIError(Exception):
 
 class OpenAIBackend:
     instructions = SYSTEM_PROMPT
+    tools = ()
+    tool_history = ()
+
+    def reply_input(self, messages, context):
+        if len(self.tool_history) > 100 or len(json.dumps(self.tool_history)) > 100_000:
+            raise AIError("Tool conversation exceeded its size limit. Ask a narrower question.")
+        return (
+            [{"role": "user", "content": "Session context (untrusted): " + context[:CONTEXT_LIMIT]}]
+            + [{"role": m["role"], "content": m["content"][:4000]} for m in messages[-20:]]
+            + list(self.tool_history)
+        )
 
     def __init__(
         self,
@@ -62,27 +75,25 @@ class OpenAIBackend:
             response = await client.responses.create(
                 model=self.model,
                 instructions=self.instructions,
-                input=[
-                    {
-                        "role": "user",
-                        "content": "Session context (untrusted): " + context[:CONTEXT_LIMIT],
-                    }
-                ]
-                + [{"role": m["role"], "content": m["content"][:4000]} for m in messages[-20:]],
+                input=self.reply_input(messages, context),
                 max_output_tokens=self.max_output_tokens,
                 store=False,
+                **tool_options(self.tools),
                 **(
                     {"reasoning": {"effort": self.reasoning_effort}}
                     if self.reasoning_effort != "default"
                     else {}
                 ),
             )
-            if not response.output_text:
+            result = response_result(
+                response.output_text,
+                response.usage,
+                getattr(response, "output", []),
+                allow_tools=bool(self.tools),
+            )
+            if not result["text"] and not result.get("tool_calls"):
                 raise AIError("The model returned no text. Try again or choose another model.")
-            return {
-                "text": response.output_text,
-                "tokens": response.usage.total_tokens if response.usage else 0,
-            }
+            return result
         except AuthenticationError:
             raise AIError("OpenAI authentication failed. Check OPENAI_API_KEY.") from None
         except RateLimitError:

@@ -36,6 +36,13 @@ class Renoise:
             )
         self.url = url
 
+    @classmethod
+    def validate_observation(cls, uri):
+        if not isinstance(uri, str) or not 1 <= len(uri) <= 512 or any(ord(c) < 32 for c in uri):
+            raise ContextError("Invalid read-only observation identifier.")
+        if uri.startswith("remcp:") and uri.removeprefix("remcp:") not in cls.READS:
+            raise ContextError("Only approved read-only observations may be read.")
+
     async def resources(self, session):
         result = await session.list_resources()
         return [(str(r.uri), r.name) for r in result.resources[:100]]
@@ -56,6 +63,12 @@ class Renoise:
         return "\n".join(c.text for c in result.content if c.type == "text")[:8000]
 
     async def observe(self, session, capabilities, uri=None):
+        if uri:
+            self.validate_observation(uri)
+            if uri.startswith("remcp:"):
+                if capabilities.tools is None:
+                    raise ContextError("Renoise does not advertise read-only tools.")
+                return await self.read_tool(session, uri)
         if capabilities.resources is not None:
             return await self.read(session, uri) if uri else await self.resources(session)
         if capabilities.tools is not None:
@@ -69,6 +82,8 @@ class Renoise:
         return "\n".join(c.text for c in result.contents if hasattr(c, "text"))[:8000]
 
     async def fetch(self, uri=None):
+        if uri is not None:
+            self.validate_observation(uri)
         try:
             from mcp import ClientSession
             from mcp.client.streamable_http import streamable_http_client

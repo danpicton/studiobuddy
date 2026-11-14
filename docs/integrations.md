@@ -19,9 +19,10 @@ Consulted during implementation (2026-11-07):
 
 Cloud speech uses direct documented HTTP APIs through httpx rather than extra SDKs.
 Cancellation closes the HTTP stream; file playback is a cancellable ffplay child.
-All network workers run outside Qt's UI thread. OpenAI never receives a tools schema.
-No key values are written in errors, config or logs. MCP resource text stays in the
-user context channel and is explicitly marked untrusted, bounded and single-request.
+All network workers run outside Qt's UI thread. When Renoise is enabled, OpenAI
+receives only two app-owned read-only function schemas, never arbitrary server
+tools. No key values are written in errors, config or logs. MCP results are marked
+untrusted, bounded and scoped to a single user turn, including a thinking handoff.
 
 ## Dedicated speech integration
 
@@ -59,7 +60,8 @@ private ChatGPT endpoints:
 OAuth uses PKCE/state/nonce and a temporary loopback listener. PyJWT/cryptography
 verifies identity signatures. Protected app-owned storage and a file lock support
 rotating refresh tokens. Responses use OAuth, explicit public API URLs, store=false,
-stream=true, no tools and no automatic API-key fallback. The model catalogue comes
+stream=true and no automatic API-key fallback. Optional read-only functions use the
+same Responses protocol as API mode. The model catalogue comes
 from the connected account. The subscription preview rejects max_output_tokens;
 the length setting is therefore only a prompt target in subscription mode.
 This personal app keeps one account registration. Account eligibility, browser
@@ -72,5 +74,25 @@ https://www.renoise.com/tools/renoise-mcp identifies kunitoki's ReMCP, default
 Streamable HTTP endpoint http://localhost:19714/mcp, and read-only tool names.
 Studio Buddy selects resources when advertised, otherwise offers a fixed allowlist
 of five argument-free song/list reads from the advertised tool catalogue. Tool
-names/descriptions/schemas are never exposed to the AI. No write or Lua tool calls.
+descriptions/schemas are never exposed as model tools. No write or Lua tool calls.
 This supersedes the earlier resource-only compatibility limitation.
+
+## Model-directed Renoise reads (2026-11-14)
+
+Provider adapters implement the documented Responses function-call loop, including
+function_call_output and stateless reasoning continuation within one model:
+https://developers.openai.com/api/docs/guides/function-calling
+https://developers.openai.com/api/docs/guides/reasoning
+
+The app supplies two trusted schemas: renoise_list_observations and
+renoise_read_observation. Server text stays in untrusted outputs; reads use the
+existing optional adapter and fixed ReMCP allowlist/advertised resources. A turn
+has six local calls and eight model steps at most. Each model step reserves its
+persisted session request allowance on the Qt thread before scheduling any work.
+Tool output and original memory share a 12,000-character budget. Thinking handoff
+passes read observations as context, not the fast model's private reasoning or
+continuation items. No raw tool conversations are persisted or spoken.
+
+Live read-only discovery on the configured local server advertised five supported
+observations and song_get_info returned 154 characters. No model inference or audio
+was used for this check. End-to-end live provider tool use remains a manual check.

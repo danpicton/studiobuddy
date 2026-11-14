@@ -77,7 +77,7 @@ models appropriate to your account and task; Studio Buddy does not rank them.
 Existing model selections remain your fast choices. Thinking starts unconfigured.
 Every message starts with the fast model. It answers ordinary conversation itself
 and can hand off complex questions to the thinking model. The thinking model gets
-the same conversation, memory and one-request Renoise snapshot and supplies the
+the same conversation, memory and Renoise observations from this turn and supplies the
 final answer directly. Only that final answer is stored or spoken; there is no
 manual Think checkbox. Status changes to **Thinking more deeply…** on handoff.
 The next message starts with the fast model again. Voice and typed requests
@@ -98,8 +98,9 @@ The main window contains a heading, conversation, message field, then icon contr
 for Send, Stop/cancel and Voice replies. The speaker button toggles spoken replies;
 it does not start microphone capture. Its checked state and tooltip show the mode.
 Project and session selectors sit below, each beside its new-item icon. The last
-row contains Renoise status, an observation selector, Connect, Read once and Settings
-icons. Hover an icon for its label; all buttons have accessible names and keyboard
+row contains Renoise status, an optional connection-check icon and Settings.
+Renoise reads are chosen by Buddy during conversation; there is no observation
+selector or Read once button. Hover an icon for its label; all buttons have accessible names and keyboard
 focus. The conversation expands with the window.
 
 Settings is a sectioned, scrollable page containing account/sign-in information,
@@ -108,7 +109,7 @@ creative goal and storage details. Existing settings are preserved. The main
 window no longer has coaching, note or wrap-up action buttons. Previously stored
 notes and session summaries remain in SQLite and accompany future replies.
 All messages remain in SQLite; only the latest 20 messages (4,000 characters each)
-and bounded context are sent. Selected Renoise observations reserve space within the
+and bounded context are sent. Renoise tool results reserve space within the
 12,000-character context budget before stored memories are trimmed. Old chat is not
 automatically promoted into memory.
 
@@ -338,17 +339,38 @@ Renoise support is optional; the default installation omits MCP dependencies.
 
 Start the server in Renoise via Tools → Renoise MCP. Enable MCP in Studio Buddy
 Settings, use ReMCP's default `http://localhost:19714/mcp` (or your configured
-endpoint), Save, then use the plug icon to Connect. Select an observation and use
-the download icon to **Read once**.
-Up to 8,000 text characters become untrusted context for the next AI request only.
-Refresh explicitly when the song changes. There is no background polling or AI
-access to tools. Only literal loopback/localhost HTTP endpoints are accepted,
+endpoint), and Save. Then just ask about your song: for example, "What tracks are
+in my current song?" Buddy can list observations and read the ones it needs, then
+answer, in both API and ChatGPT modes. The plug icon is an optional connection
+check; using it is not required before a message. The thinking model can read too
+and inherits observations already gathered by the fast model during that turn.
+
+Only two app-owned functions are exposed to the model: list read-only observations
+and read a validated observation. Server-defined write tools, arbitrary tool
+dispatch and Lua never reach the model. Existing MCP resource servers remain
+supported; resource identifiers must be discovered before they can be read, and
+every read is revalidated against the server's current catalogue. Tools and their
+internal results are not spoken or added to saved conversation history.
+
+Reads are fresh per conversation turn, with no background polling. Each turn is
+limited to six list/read calls and eight model steps across both models. Every
+model continuation counts against the same persisted session request budget;
+MCP reads themselves are local and do not consume a model request. Catalogue
+results are capped at 3,000 characters, individual read results at 8,000, and all
+tool-result text at 10,000 within the shared 12,000-character context budget.
+Limits may require a narrower question. Cancellation or changing session rejects
+late reads and prevents further model calls. A connection error is returned to
+the model safely, disables reads for that turn and leaves ordinary chat usable.
+
+Only literal loopback/localhost HTTP endpoints are accepted,
 without credentials, queries or redirects. SSE and stdio are unsupported.
 Disconnected MCP leaves chat usable.
 
-Mocked tests cover capability selection and the read-only allowlist. Live ReMCP
-compatibility on Arch/Sway still requires a manual Connect → Read once → chat check
-with Renoise and a song loaded; no paid API call is needed to test Connect/Read once.
+Mocked tests exercise the actual provider SDK/function-call protocol, automatic
+reads, handoff, limits and cancellation. A live local check on 2026-11-14 found
+five approved observations and successfully read song information without a model
+call. Live model tool selection and the final reply still need a manual check
+with Renoise open; this uses ChatGPT plan usage or separately billed API requests.
 
 ## Local files, privacy and backup
 

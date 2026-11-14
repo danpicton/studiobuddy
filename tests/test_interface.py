@@ -18,7 +18,6 @@ def test_main_window_is_chat_first_with_accessible_icon_actions(qtbot):
         window.new_project,
         window.new_session,
         window.connect_button,
-        window.read_button,
         window.settings_button,
     ]
     for button in controls:
@@ -31,7 +30,7 @@ def test_main_window_is_chat_first_with_accessible_icon_actions(qtbot):
     assert window.send.y() < window.projects.y() < window.context_status.y()
     assert window.new_project.y() == window.projects.y()
     assert window.new_session.y() == window.sessions.y()
-    assert window.settings_button.y() == window.connect_button.y() == window.read_button.y()
+    assert window.settings_button.y() == window.connect_button.y()
     assert window.history.height() > window.input.height()
     assert window.status.text() == "Ready"
     assert window.goal.window() is window.settings_dialog
@@ -125,17 +124,14 @@ def test_new_project_and_session_icons_keep_their_actions(qtbot, monkeypatch):
     assert "Quiet middle" in window.sessions.currentText()
 
 
-def test_renoise_icon_actions_keep_reads_explicit(qtbot):
+def test_renoise_icon_checks_connection_without_selecting_or_reading(qtbot):
     from unittest.mock import AsyncMock
 
     window = Window()
     qtbot.addWidget(window)
-    fetch = AsyncMock(side_effect=[[("song-info", "Song info")], "Tempo: 120"])
+    fetch = AsyncMock(return_value=[("song-info", "Song info")])
     window.renoise = type("Renoise", (), {"fetch": fetch})()
     window.connect_button.click()
-    qtbot.waitUntil(lambda: window.resources.count() == 1)
+    qtbot.waitUntil(lambda: "observations available" in window.context_status.text())
     fetch.assert_awaited_once_with()
     assert window.renoise_context == ""
-    window.read_button.click()
-    qtbot.waitUntil(lambda: "Tempo: 120" in window.renoise_context)
-    assert fetch.call_args.args == ("song-info",)
